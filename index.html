@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Swing blade</title>
+<meta name="claude:search" content="Swing blade is a one-tap arcade game. Two orbs joined by a beam of light spin around each other, and you tap to swap the pivot so the beam slices incoming shards. It glows on a dark green board.">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+html,body{margin:0;height:100%;background:#0f2a26;color:#f2fff9;font-family:Georgia,serif;text-align:center}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+#hud{font-size:19px;min-height:48px;padding:0 12px}
+canvas{width:min(94vw,78vh,560px);aspect-ratio:1;background:#081917;border-radius:16px;touch-action:none;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="hud" aria-live="polite"></div>
+<canvas id="c" width="800" height="800" tabindex="0" aria-label="Game board. Tap or press space to swap the pivot."></canvas>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d'),hud=document.getElementById('hud'),L=80;
+let pivot,ang,dir,shards,sparks=[],score=0,best=0,combo=0,state='ready',timer,time,shake=0;
+try{best=+localStorage.getItem('swingBest')||0}catch(e){}
+const tip=()=>({x:pivot.x+Math.cos(ang)*L,y:pivot.y+Math.sin(ang)*L});
+function reset(){pivot={x:200,y:200};ang=0;dir=1;shards=[];sparks=[];score=0;combo=0;timer=60;time=0}
+reset();
+function tap(){
+ if(state!=='play'){reset();state='play';return}
+ pivot=tip();ang+=Math.PI;dir=-dir;combo=0;
+}
+cv.onpointerdown=tap;
+addEventListener('keydown',e=>{if(e.key===' '&&!e.repeat){e.preventDefault();tap()}});
+function end(msg){state='over';shake=20;best=Math.max(best,score);end.msg=msg;try{localStorage.setItem('swingBest',best)}catch(e){}}
+function spawn(){
+ const a=Math.random()*7,x=200+Math.cos(a)*290,y=200+Math.sin(a)*290;
+ const t={x:80+Math.random()*240,y:80+Math.random()*240},d=Math.hypot(t.x-x,t.y-y),v=.7+Math.min(1.3,time/3000);
+ shards.push({x,y,vx:(t.x-x)/d*v,vy:(t.y-y)/d*v,spin:a});
+}
+function step(){
+ time++;
+ ang+=dir*(.055+Math.min(.03,time/150000));
+ const e=tip();
+ if(e.x<8||e.x>392||e.y<8||e.y>392){dir=-dir;ang+=dir*.1}
+ if(--timer<=0){spawn();timer=Math.max(22,65-time/90)}
+ const tp=tip(),dx=tp.x-pivot.x,dy=tp.y-pivot.y;
+ shards=shards.filter(s=>{
+  s.x+=s.vx;s.y+=s.vy;s.spin+=.05;
+  if(Math.hypot(s.x-tp.x,s.y-tp.y)<17||Math.hypot(s.x-pivot.x,s.y-pivot.y)<17){end('A shard hit your orb.');return true}
+  const u=Math.max(0,Math.min(1,((s.x-pivot.x)*dx+(s.y-pivot.y)*dy)/(L*L)));
+  if(Math.hypot(s.x-pivot.x-dx*u,s.y-pivot.y-dy*u)<11){
+   combo++;score+=combo;
+   for(let i=0;i<10;i++)sparks.push({x:s.x,y:s.y,vx:Math.cos(i*.63)*3,vy:Math.sin(i*.63)*3,life:24,n:i?0:combo});
+   return false;
+  }
+  return Math.hypot(s.x-200,s.y-200)<320;
+ });
+}
+function dot(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+let last=0,acc=0;
+function frame(now){
+ acc+=Math.min(now-last||0,50);last=now;
+ while(acc>=16.6){acc-=16.6;if(state==='play')step();
+  sparks=sparks.filter(q=>(q.x+=q.vx,q.y+=q.vy,--q.life>0));if(shake)shake--}
+ g.setTransform(2,0,0,2,0,0);g.clearRect(0,0,400,400);
+ g.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+ g.strokeStyle='#5cffc433';g.lineWidth=1;g.setLineDash([4,7]);g.beginPath();g.arc(pivot.x,pivot.y,L,0,7);g.stroke();g.setLineDash([]);
+ const t=tip();
+ g.strokeStyle='#5cffc4';g.lineWidth=5;g.shadowColor='#5cffc4';g.shadowBlur=20;g.beginPath();g.moveTo(pivot.x,pivot.y);g.lineTo(t.x,t.y);g.stroke();g.shadowBlur=0;
+ dot(pivot.x,pivot.y,10,'#fff');dot(t.x,t.y,10,'#ffd166');
+ for(const s of shards){g.fillStyle='#ff5c7a';g.beginPath();for(let i=0;i<3;i++){const a=s.spin+i*2.09;g.lineTo(s.x+Math.cos(a)*11,s.y+Math.sin(a)*11)}g.fill()}
+ g.font='20px serif';g.textAlign='center';
+ for(const q of sparks){dot(q.x,q.y,q.life/8,'#ffd166');if(q.n>1)g.fillText('x'+q.n,q.x-q.vx*(24-q.life),q.y-24+q.life)}
+ hud.textContent=state==='play'?'Score '+score+', combo '+combo+', best '+best:state==='over'?end.msg+' Score '+score+', best '+best+'. Tap to retry.':'Tap to start. Each tap swaps the pivot. Slice shards with the beam.';
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
